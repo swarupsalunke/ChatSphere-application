@@ -93,43 +93,45 @@ io.on("connection", (socket) => {
     io.emit("getOnlineUsers", Object.keys(onlineUsers));
   });
 
-  socket.on("callUser", ({ to, from }) => {
+  socket.on("callUser", ({ to, from, callId, callType }) => {
     const targetSocket = onlineUsers[to];
 
     if (targetSocket) {
-      io.to(targetSocket).emit("incomingCall", { from });
+      io.to(targetSocket).emit("incomingCall", { from, callId, callType });
+    } else {
+      socket.emit("callUnavailable", { to, callId });
     }
   });
 
-  socket.on("acceptCall", ({ to, by }) => {
+  socket.on("acceptCall", ({ to, by, callId }) => {
     const targetSocket = onlineUsers[to];
 
     if (targetSocket) {
-      io.to(targetSocket).emit("callAccepted", { by });
+      io.to(targetSocket).emit("callAccepted", { by, callId });
     }
   });
 
-  socket.on("rejectCall", ({ to, by }) => {
+  socket.on("rejectCall", ({ to, by, callId }) => {
     const targetSocket = onlineUsers[to];
 
     if (targetSocket) {
-      io.to(targetSocket).emit("callRejected", { by });
+      io.to(targetSocket).emit("callRejected", { by, callId });
     }
   });
 
-  socket.on("endCall", ({ to }) => {
+  socket.on("endCall", ({ to, callId }) => {
     const targetSocket = onlineUsers[to];
 
     if (targetSocket) {
-      io.to(targetSocket).emit("callEnded");
+      io.to(targetSocket).emit("callEnded", { callId });
     }
   });
 
-  socket.on("callSignal", ({ to, signal }) => {
+  socket.on("callSignal", ({ to, callId, signal }) => {
     const targetSocket = onlineUsers[to];
 
     if (targetSocket) {
-      io.to(targetSocket).emit("callSignal", signal);
+      io.to(targetSocket).emit("callSignal", { callId, signal });
     }
   });
 
