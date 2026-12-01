@@ -252,13 +252,21 @@ router.put("/fcm-token/:id", async (req, res) => {
   try {
     const { token } = req.body;
 
+    if (typeof token !== "string" || !token.trim()) {
+      return res.status(400).json({ message: "FCM token is required" });
+    }
+
     const user = await User.findByIdAndUpdate(
       req.params.id,
-      { fcmToken: token },
-      { new: true }
-    );
+      { fcmToken: token.trim() },
+      { new: true, select: "_id" }
+    ).lean();
 
-    res.json({ success: true, user });
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    res.json({ success: true });
   } catch (err) {
     res.status(500).json({ message: "Failed to save token" });
   }
