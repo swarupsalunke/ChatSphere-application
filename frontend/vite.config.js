@@ -7,6 +7,9 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: "autoUpdate",
+      workbox: {
+        importScripts: ["/firebase-messaging-sw.js"],
+      },
       manifest: {
         name: "ChatSphere",
         short_name: "ChatSphere",

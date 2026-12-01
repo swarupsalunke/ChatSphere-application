@@ -4,12 +4,14 @@ import { useDispatch, useSelector } from "react-redux";
 import API from "../api/api";
 import { io } from "socket.io-client";
 import toast, { Toaster } from "react-hot-toast";
+import { getToken } from "firebase/messaging";
+import { messaging, messagingVapidKey } from "../firebase";
 
 import {
   Settings, Search, Send, Mic, Paperclip, Smile, X,
   CornerUpLeft, CheckCheck, Check, Phone, Video,
   MoreVertical, ChevronLeft, Moon, Sun, LogOut, Camera,
-  MessageCircle, Download, StopCircle, Film, UserPlus, ArrowLeft,
+  MessageCircle, Download, StopCircle, Film, UserPlus, ArrowLeft, Bell,
 } from "lucide-react";
 import EmojiPicker from "emoji-picker-react";
 import { GiphyFetch } from "@giphy/js-fetch-api";
@@ -247,18 +249,6 @@ const Chat = () => {
       .then(({ data }) => dispatch(setMessages(data)));
   }, [dispatch, selectedUser, user]);
 
-  // ── NOTIFICATION PERMISSION ──
-  useEffect(() => {
-    if (
-      typeof window !== "undefined" &&
-      "Notification" in window
-    ) {
-      if (Notification.permission !== "granted") {
-        Notification.requestPermission();
-      }
-    }
-  }, []);
-
   // ── PROFILE UPDATED (socket) ──
   useEffect(() => {
     socket.on("profileUpdated", (updatedUser) => {
@@ -462,6 +452,50 @@ const Chat = () => {
     dispatch(resetUI());
     toast.success("Logged out");
     navigate("/");
+  };
+
+  const enableNotifications = async () => {
+    if (
+      !("Notification" in window) ||
+      !("serviceWorker" in navigator) ||
+      !window.isSecureContext
+    ) {
+      toast.error("Push notifications require a supported browser and HTTPS");
+      return;
+    }
+
+    if (Notification.permission === "denied") {
+      toast.error("Allow notifications for this site in your browser settings");
+      return;
+    }
+
+    try {
+      const permission =
+        Notification.permission === "granted"
+          ? "granted"
+          : await Notification.requestPermission();
+
+      if (permission !== "granted") {
+        toast.error("Notification permission was not granted");
+        return;
+      }
+
+      const serviceWorkerRegistration = await navigator.serviceWorker.ready;
+      const token = await getToken(messaging, {
+        vapidKey: messagingVapidKey,
+        serviceWorkerRegistration,
+      });
+
+      if (!token) {
+        throw new Error("Firebase did not return a messaging token");
+      }
+
+      await API.put(`/api/user/fcm-token/${user._id}`, { token });
+      toast.success("Notifications enabled");
+    } catch (error) {
+      console.error("Notification setup failed:", error);
+      toast.error(error.response?.data?.message || "Could not enable notifications");
+    }
   };
 
   const handleFile = (e) => {
@@ -1011,6 +1045,19 @@ const Chat = () => {
               <span className="header-name">{user?.name}</span>
             </div>
             <div className="sidebar-header-right">
+              <button
+                className="icon-btn"
+                onClick={enableNotifications}
+                title={
+                  typeof Notification !== "undefined" &&
+                  Notification.permission === "granted"
+                    ? "Sync push notifications"
+                    : "Enable notifications"
+                }
+                aria-label="Enable notifications"
+              >
+                <Bell />
+              </button>
               <button className="icon-btn theme-toggle" onClick={() => dispatch(toggleTheme())} title="Toggle theme">
                 {theme === "dark" ? <Sun /> : <Moon />}
               </button>

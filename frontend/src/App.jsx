@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Routes, Route } from "react-router-dom";
-import { getToken, onMessage } from "firebase/messaging";
+import { onMessage } from "firebase/messaging";
 import { messaging } from "./firebase";
 
 import Login from "./pages/Login";
@@ -9,47 +9,33 @@ import Chat from "./pages/Chat";
 
 function App() {
   useEffect(() => {
-    const setupFCM = async () => {
+    if (
+      typeof window === "undefined" ||
+      !("Notification" in window) ||
+      !("serviceWorker" in navigator)
+    ) {
+      return undefined;
+    }
+
+    return onMessage(messaging, async (payload) => {
+      if (Notification.permission !== "granted") return;
+
+      const title =
+        payload.notification?.title || payload.data?.title || "ChatSphere";
+      const body =
+        payload.notification?.body || payload.data?.body || "New message";
+
       try {
-        if (
-          typeof window === "undefined" ||
-          !("Notification" in window) ||
-          !("serviceWorker" in navigator)
-        ) {
-          return;
-        }
-
-        const permission = await Notification.requestPermission();
-
-        if (permission !== "granted") {
-          console.log("Notification permission denied");
-          return;
-        }
-
-        const token = await getToken(messaging, {
-          vapidKey:
-            "BFbKEXjcEV5y3SMbSDd6f0Zv7Z59M7vVhE9OXPifAtSwdJ-m-1ZgIA9FMQdYRnDzaMTZ6i6xbsKVVinJD3kchwQ",
+        const registration = await navigator.serviceWorker.ready;
+        await registration.showNotification(title, {
+          body,
+          icon: "/logo.svg",
+          data: { url: payload.data?.url || "/chat" },
         });
-
-        console.log("FCM TOKEN:", token);
-
-        // Foreground notification listener
-        onMessage(messaging, (payload) => {
-          console.log("FCM RECEIVED:", payload);
-
-          if (payload.notification) {
-            new Notification(payload.notification.title, {
-              body: payload.notification.body,
-              icon: "/logo.svg",
-            });
-          }
-        });
-      } catch (err) {
-        console.error("FCM Error:", err);
+      } catch (error) {
+        console.error("Unable to show foreground notification:", error);
       }
-    };
-
-    setupFCM();
+    });
   }, []);
 
   return (

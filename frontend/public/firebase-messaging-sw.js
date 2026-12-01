@@ -20,8 +20,8 @@ firebase.initializeApp({
 const messaging = firebase.messaging();
 
 messaging.onBackgroundMessage((payload) => {
-  const title = payload.data?.title || "ChatSphere";
-  const body = payload.data?.body || "New message";
+  const title = payload.notification?.title || payload.data?.title || "ChatSphere";
+  const body = payload.notification?.body || payload.data?.body || "New message";
   const unreadCount = Number(payload.data?.unreadCount || 1);
 
   // Set app icon badge

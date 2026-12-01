@@ -13,3 +13,5 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 
 export const messaging = getMessaging(app);
+export const messagingVapidKey =
+  "BFbKEXjcEV5y3SMbSDd6f0Zv7Z59M7vVhE9OXPifAtSwdJ-m-1ZgIA9FMQdYRnDzaMTZ6i6xbsKVVinJD3kchwQ";
