@@ -20,7 +20,10 @@ const createStatus = async (req, res) => {
 // GET ALL STATUS
 const getStatuses = async (req, res) => {
   try {
-    const statuses = await Status.find()
+    const last24Hours = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const statuses = await Status.find({
+      createdAt: { $gte: last24Hours },
+    })
       .populate("user", "name profilePic")
       .sort({ createdAt: -1 });
 

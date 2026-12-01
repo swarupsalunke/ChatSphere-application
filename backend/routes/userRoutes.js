@@ -104,6 +104,66 @@ router.get("/", async (req, res) => {
   }
 });
 
+// GET SAVED CHAT CONTACTS
+router.get("/contacts/:id", async (req, res) => {
+  try {
+    const user = await User.findById(req.params.id)
+      .populate("contacts", "name phone profilePic");
+
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    res.json(user.contacts);
+  } catch (error) {
+    res.status(500).json({ message: "Failed to load contacts" });
+  }
+});
+
+// ADD A CHATSPHERE USER BY PHONE NUMBER
+router.post("/contacts/:id", async (req, res) => {
+  try {
+    const phone = String(req.body.phone || "").replace(/\D/g, "");
+    const normalizedPhone =
+      phone.length === 12 && phone.startsWith("91") ? phone.slice(2) : phone;
+
+    if (!/^\d{10}$/.test(normalizedPhone)) {
+      return res.status(400).json({ message: "Enter a valid 10-digit phone number" });
+    }
+
+    const owner = await User.findById(req.params.id);
+    if (!owner) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    const contact = await User.findOne({ phone: normalizedPhone })
+      .select("name phone profilePic");
+
+    if (!contact) {
+      return res.status(404).json({
+        message: "No ChatSphere account found for this number",
+      });
+    }
+
+    if (contact._id.equals(owner._id)) {
+      return res.status(400).json({ message: "You cannot add your own number" });
+    }
+
+    const alreadyAdded = owner.contacts.some((id) => id.equals(contact._id));
+    if (!alreadyAdded) {
+      owner.contacts.addToSet(contact._id);
+      await owner.save();
+    }
+
+    res.status(alreadyAdded ? 200 : 201).json({
+      user: contact,
+      alreadyAdded,
+    });
+  } catch (error) {
+    res.status(500).json({ message: "Failed to add contact" });
+  }
+});
+
 
 
 

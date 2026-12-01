@@ -8,6 +8,10 @@ const upload = multer({ storage });
 
 router.post("/", upload.single("file"), async (req, res) => {
   try {
+    if (!req.file) {
+      return res.status(400).json({ message: "File is required" });
+    }
+
     const result = await cloudinary.uploader.upload(
       `data:${req.file.mimetype};base64,${req.file.buffer.toString("base64")}`,
       {

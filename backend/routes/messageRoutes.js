@@ -83,16 +83,21 @@ router.delete("/:id", async (req, res) => {
 // 🔥 GET LAST MESSAGE OF EACH USER
 router.get("/last/all", async (req, res) => {
   try {
+    const { senderId } = req.query;
+    if (!senderId) {
+      return res.status(400).json({ message: "senderId required" });
+    }
 
-    const messages = await Message.find()
-      .sort({ createdAt: -1 });
+    const messages = await Message.find({
+      $or: [{ sender: senderId }, { receiver: senderId }],
+    }).sort({ createdAt: -1 });
 
     const lastMessages = {};
-
     messages.forEach((msg) => {
-
       const otherUser =
-        msg.sender.toString();
+        msg.sender.toString() === senderId
+          ? msg.receiver.toString()
+          : msg.sender.toString();
 
       if (!lastMessages[otherUser]) {
         lastMessages[otherUser] = msg;
