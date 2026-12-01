@@ -1,3 +1,5 @@
+/* global importScripts, firebase, clients */
+
 importScripts(
   "https://www.gstatic.com/firebasejs/12.14.0/firebase-app-compat.js"
 );
@@ -29,8 +31,8 @@ messaging.onBackgroundMessage((payload) => {
 
   self.registration.showNotification(title, {
     body,
-    icon: "/logo192.png",
-    badge: "/logo192.png",
+    icon: "/logo.svg",
+    badge: "/pwa-192x192.png",
     tag: "chatsphere-message",
     data: {
       url: payload.data?.url || "/chat",

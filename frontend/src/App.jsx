@@ -11,6 +11,14 @@ function App() {
   useEffect(() => {
     const setupFCM = async () => {
       try {
+        if (
+          typeof window === "undefined" ||
+          !("Notification" in window) ||
+          !("serviceWorker" in navigator)
+        ) {
+          return;
+        }
+
         const permission = await Notification.requestPermission();
 
         if (permission !== "granted") {
@@ -32,7 +40,7 @@ function App() {
           if (payload.notification) {
             new Notification(payload.notification.title, {
               body: payload.notification.body,
-              icon: "/logo192.png",
+              icon: "/logo.svg",
             });
           }
         });

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import API from "../api/api";
@@ -9,7 +9,7 @@ import {
   Settings, Search, Send, Mic, Paperclip, Smile, X,
   CornerUpLeft, CheckCheck, Check, Phone, Video,
   MoreVertical, ChevronLeft, Moon, Sun, LogOut, Camera,
-  MessageCircle, Download, StopCircle, Film,
+  MessageCircle, Download, StopCircle, Film, UserPlus, ArrowLeft,
 } from "lucide-react";
 import EmojiPicker from "emoji-picker-react";
 import { GiphyFetch } from "@giphy/js-fetch-api";
@@ -18,7 +18,7 @@ import { Grid } from "@giphy/react-components";
 // ── SLICES ──
 import { updateUser, logout } from "../store/slices/authSlice";
 import {
-  setUsers, updateUserInList,
+  setUsers, addUsers, addUser, updateUserInList,
   setSelectedUser, clearSelectedUser,
   setMessages, addMessage,
   deleteMessageById, deleteMessagesByIds,
@@ -48,7 +48,9 @@ import { getPhoneContacts } from "../utils/contactPicker";
 // 🔑 Apni Giphy API key yahan dalo
 const gf = new GiphyFetch("2wRT5NpcbdhP1SMRIwnF6EtAi7Usawnx");
 
-const socket = io("https://chatsphere-application-2.onrender.com");
+const socket = io(
+  import.meta.env.VITE_API_URL || "https://chatsphere-application-2.onrender.com"
+);
 
 // ── CHAT THEME PRESETS ──
 const COLOR_PRESETS = [
@@ -183,8 +185,10 @@ const Chat = () => {
   const [gifSearch, setGifSearch] = useState("");
   const [themeTab, setThemeTab] = useState("color"); // ← NEW: "color" | "pattern"
   const [incomingCall, setIncomingCall] = useState(null);
-  const [isCalling, setIsCalling] = useState(false);
   const [incomingSignal, setIncomingSignal] = useState(null);
+  const [showNewContact, setShowNewContact] = useState(false);
+  const [contactPhone, setContactPhone] = useState("");
+  const [isAddingContact, setIsAddingContact] = useState(false);
 
   // ── THEME SYNC ──
   useEffect(() => {
@@ -194,7 +198,7 @@ const Chat = () => {
   // ── LOGIN CHECK ──
   useEffect(() => {
     if (!user) navigate("/");
-  }, []);
+  }, [navigate, user]);
 
   // ── AUTO SCROLL ──
   useEffect(() => {
@@ -210,18 +214,18 @@ const Chat = () => {
   }, [showSettings, user]);
 
   // ── FETCH USERS ──
-  // useEffect(() => {
-  //   if (!user) return;
-  //   API.get("/api/user").then(({ data }) => {
-  //     dispatch(setUsers(data.filter((u) => u._id !== user._id)));
-  //   });
-  // }, [user]);
+  useEffect(() => {
+    if (!user) return;
+    API.get(`/api/user/contacts/${user._id}`)
+      .then(({ data }) => dispatch(setUsers(data)))
+      .catch(() => toast.error("Failed to load saved contacts"));
+  }, [dispatch, user]);
 
   // ── ONLINE USERS ──
   useEffect(() => {
     socket.on("getOnlineUsers", (list) => dispatch(setOnlineUsers(list)));
     return () => socket.off("getOnlineUsers");
-  }, []);
+  }, [dispatch]);
 
   const servers = {
     iceServers: [
@@ -241,7 +245,7 @@ const Chat = () => {
     if (!selectedUser || !user) return;
     API.get(`/api/message/${selectedUser._id}?senderId=${user._id}`)
       .then(({ data }) => dispatch(setMessages(data)));
-  }, [selectedUser, user]);
+  }, [dispatch, selectedUser, user]);
 
   // ── NOTIFICATION PERMISSION ──
   useEffect(() => {
@@ -262,7 +266,7 @@ const Chat = () => {
       if (user?._id === updatedUser._id) dispatch(updateUser(updatedUser));
     });
     return () => socket.off("profileUpdated");
-  }, [user]);
+  }, [dispatch, user]);
 
   // ── RECEIVE MESSAGE ──
   useEffect(() => {
@@ -307,15 +311,15 @@ const Chat = () => {
       }
     });
     return () => socket.off("receiveMessage");
-  }, [selectedUser, user]);
+  }, [dispatch, selectedUser, user]);
 
   // ── FETCH LAST MESSAGES ──
   useEffect(() => {
     if (!user) return;
-    API.get("/api/message/last/all")
+    API.get("/api/message/last/all", { params: { senderId: user._id } })
       .then(({ data }) => dispatch(setLastMessages(data)))
       .catch(console.log);
-  }, [user]);
+  }, [dispatch, user]);
 
   // ── SEEN ──
   useEffect(() => {
@@ -325,7 +329,7 @@ const Chat = () => {
         socket.emit("messageSeen", msg._id);
       }
     });
-  }, [messages]);
+  }, [dispatch, messages, user?._id]);
 
   // ── DELIVERED / SEEN SOCKET ──
   useEffect(() => {
@@ -339,14 +343,14 @@ const Chat = () => {
       socket.off("messageDelivered");
       socket.off("messageSeen");
     };
-  }, []);
+  }, [dispatch]);
 
   // ── FETCH STATUSES ──
   useEffect(() => {
     API.get("/api/status")
       .then(({ data }) => dispatch(setStatuses(data)))
       .catch(console.log);
-  }, []);
+  }, [dispatch]);
 
   // ── TYPING ──
   useEffect(() => {
@@ -360,13 +364,13 @@ const Chat = () => {
       socket.off("typing");
       socket.off("stopTyping");
     };
-  }, [selectedUser]);
+  }, [dispatch, selectedUser]);
 
   // ── MESSAGE DELETED ──
   useEffect(() => {
     socket.on("messageDeleted", (id) => dispatch(deleteMessageById(id)));
     return () => socket.off("messageDeleted");
-  }, []);
+  }, [dispatch]);
 
   // ══════════════════════════════════════
   // HANDLERS
@@ -389,9 +393,31 @@ const Chat = () => {
     dispatch(showMobileChatAction());
   };
 
-  const handleBack = () => {
+  const handleBack = useCallback(() => {
     dispatch(hideMobileChat());
     dispatch(clearSelectedUser());
+  }, [dispatch]);
+
+  const handleAddContact = async (event) => {
+    event.preventDefault();
+    if (contactPhone.length !== 10 || isAddingContact) return;
+
+    setIsAddingContact(true);
+    try {
+      const { data } = await API.post(`/api/user/contacts/${user._id}`, {
+        phone: contactPhone,
+      });
+      dispatch(addUser(data.user));
+      setShowNewContact(false);
+      setContactPhone("");
+      toast.success(
+        data.alreadyAdded ? "This contact is already in your list" : `${data.user.name} added to contacts`
+      );
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Failed to add contact");
+    } finally {
+      setIsAddingContact(false);
+    }
   };
 
 
@@ -425,7 +451,7 @@ const Chat = () => {
     return () => {
       window.removeEventListener("popstate", handleBrowserBack);
     };
-  }, [selectedUser, showSettings]);
+  }, [dispatch, handleBack, selectedUser, showSettings]);
 
 
 
@@ -477,7 +503,7 @@ const Chat = () => {
       socket.emit("profileUpdated", data);
       dispatch(closeSettings());
       toast.success("Profile updated!", { id: toastId });
-    } catch (err) {
+    } catch {
       toast.error("Failed to update profile", { id: toastId });
     }
   };
@@ -500,7 +526,7 @@ const Chat = () => {
       dispatch(addStatus(statusRes.data));
       dispatch(closeStatusUpload());
       toast.success("Status uploaded!", { id: toastId });
-    } catch (err) {
+    } catch {
       toast.error("Failed to upload status", { id: toastId });
     }
   };
@@ -512,7 +538,7 @@ const Chat = () => {
       dispatch(removeStatus(statusId));
       dispatch(removeFromViewerGroup(statusId));
       toast.success("Status deleted");
-    } catch (err) {
+    } catch {
       toast.error("Failed to delete status");
     }
   };
@@ -530,7 +556,7 @@ const Chat = () => {
       setMediaRecorder(recorder);
       setIsRecording(true);
       toast("Recording started...", { icon: "🎙️", duration: 2000 });
-    } catch (err) {
+    } catch {
       toast.error("Microphone access denied");
     }
   };
@@ -562,7 +588,7 @@ const Chat = () => {
         socket.emit("sendMessage", msgRes.data);
         setIsRecording(false);
         toast.success("Voice message sent!");
-      } catch (err) {
+      } catch {
         toast.error("Failed to send voice message");
       }
     };
@@ -626,7 +652,7 @@ const Chat = () => {
       setFile(null);
       dispatch(clearPreviewUrl());
       dispatch(clearReplyMessage());
-    } catch (err) {
+    } catch {
       toast.error("Failed to send message");
     }
   };
@@ -643,10 +669,18 @@ const Chat = () => {
         replyTo: replyMessage?._id || null,
       });
       socket.emit("sendMessage", msgRes.data);
+      dispatch(addMessage(msgRes.data));
+      dispatch(updateLastMessage({
+        userId: selectedUser._id,
+        msg: {
+          ...msgRes.data,
+          preview: "GIF",
+        },
+      }));
       dispatch(toggleGifPicker());
       dispatch(clearReplyMessage());
       toast.success("GIF sent!", { duration: 1500 });
-    } catch (err) {
+    } catch {
       toast.error("Failed to send GIF");
     }
   };
@@ -712,14 +746,10 @@ const Chat = () => {
   useEffect(() => {
     socket.on("callAccepted", ({ by }) => {
       toast.success(`${by.name} accepted the call`);
-
-      setIsCalling(false);
     });
 
     socket.on("callRejected", ({ by }) => {
       toast.error(`${by.name} rejected the call`);
-
-      setIsCalling(false);
     });
 
     return () => {
@@ -816,8 +846,6 @@ const Chat = () => {
           profilePic: user.profilePic,
         },
       });
-
-      setIsCalling(true);
 
     } catch (err) {
       console.log(err);
@@ -1088,50 +1116,46 @@ const Chat = () => {
           </div>
 
 
-<button
-  onClick={async () => {
-    try {
-      const result = await getPhoneContacts();
+          <div className="contact-actions">
+            <button
+              className="new-contact-button"
+              onClick={() => setShowNewContact(true)}
+            >
+              <UserPlus size={17} />
+              New contact
+            </button>
+            <button
+              className="find-contacts-button"
+              onClick={async () => {
+                try {
+                  const result = await getPhoneContacts();
 
-      if (!result.supported) {
-        alert("Contact picker is not supported on this device/browser.");
-        return;
-      }
+                  if (!result.supported) {
+                    toast.error("Contact picker is not supported on this device/browser");
+                    return;
+                  }
 
-      if (!result.phoneNumbers.length) {
-        alert("No phone numbers selected.");
-        return;
-      }
+                  if (!result.phoneNumbers.length) {
+                    toast("No phone numbers selected");
+                    return;
+                  }
 
-      const { data } = await API.post("/api/user/find-contacts", {
-        phoneNumbers: result.phoneNumbers,
-      });
-
-      console.log("Matched ChatSphere users:", data);
-
-      dispatch(
-        setUsers(
-          data.filter((u) => u._id !== user._id)
-        )
-      );
-
-      toast.success(
-        `${data.length} ChatSphere contact${
-          data.length !== 1 ? "s" : ""
-        } found`
-      );
-    } catch (error) {
-      console.error("Find contacts error:", error);
-
-      toast.error(
-        error.response?.data?.message ||
-          "Failed to find contacts"
-      );
-    }
-  }}
->
-  Find Contacts
-</button>
+                  const { data } = await API.post("/api/user/find-contacts", {
+                    phoneNumbers: result.phoneNumbers,
+                  });
+                  const contacts = data.filter((contact) => contact._id !== user._id);
+                  dispatch(addUsers(contacts));
+                  toast.success(
+                    `${contacts.length} ChatSphere contact${contacts.length !== 1 ? "s" : ""} found`
+                  );
+                } catch (error) {
+                  toast.error(error.response?.data?.message || "Failed to find contacts");
+                }
+              }}
+            >
+              Find contacts
+            </button>
+          </div>
           
 
           {/* User List */}
@@ -1921,6 +1945,71 @@ const Chat = () => {
           </div>
         );
       })()}
+
+      {/* ════════════════════════════════
+    ADD CONTACT MODAL
+════════════════════════════════ */}
+      {showNewContact && (
+        <div
+          className="modal-overlay"
+          onClick={() => {
+            setShowNewContact(false);
+            setContactPhone("");
+          }}
+        >
+          <div
+            className="modal-box new-contact-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="new-contact-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="new-contact-header">
+              <button
+                className="icon-btn"
+                aria-label="Close new contact"
+                onClick={() => {
+                  setShowNewContact(false);
+                  setContactPhone("");
+                }}
+              >
+                <ArrowLeft size={20} />
+              </button>
+              <h2 id="new-contact-title">New contact</h2>
+            </div>
+
+            <form className="new-contact-form" onSubmit={handleAddContact}>
+              <label htmlFor="new-contact-phone">Phone number</label>
+              <div className="new-contact-phone">
+                <span className="new-contact-country">IN&nbsp; +91</span>
+                <input
+                  id="new-contact-phone"
+                  type="tel"
+                  inputMode="numeric"
+                  autoComplete="tel-national"
+                  placeholder="10-digit number"
+                  value={contactPhone}
+                  onChange={(event) =>
+                    setContactPhone(event.target.value.replace(/\D/g, "").slice(0, 10))
+                  }
+                  maxLength={10}
+                  required
+                />
+              </div>
+              <p className="new-contact-hint">
+                Add a number registered with ChatSphere to start a chat.
+              </p>
+              <button
+                className="new-contact-submit"
+                type="submit"
+                disabled={contactPhone.length !== 10 || isAddingContact}
+              >
+                {isAddingContact ? "Searching..." : "Add contact"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* ════════════════════════════════
     INCOMING CALL MODAL

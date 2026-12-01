@@ -19,6 +19,22 @@ const chatSlice = createSlice({
       state.users = action.payload;
     },
 
+    addUsers: (state, action) => {
+      const existingIds = new Set(state.users.map((user) => user._id));
+      action.payload.forEach((user) => {
+        if (!existingIds.has(user._id)) {
+          state.users.push(user);
+          existingIds.add(user._id);
+        }
+      });
+    },
+
+    addUser: (state, action) => {
+      if (!state.users.some((user) => user._id === action.payload._id)) {
+        state.users.push(action.payload);
+      }
+    },
+
     updateUserInList: (state, action) => {
       const updated = action.payload;
       state.users = state.users.map((u) =>
@@ -123,6 +139,8 @@ const chatSlice = createSlice({
 
 export const {
   setUsers,
+  addUsers,
+  addUser,
   updateUserInList,
   setSelectedUser,
   clearSelectedUser,
